@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { fmtSignedMeV, formatNuclideName } from '../lib/physics';
 import type {
   Ame2026Summary,
@@ -13,8 +13,9 @@ interface Ame2026TabProps {
   model: ModelKey;
   selectedZ: number;
   selectedN: number;
+  highlightAme2026: 'none' | 'all_147' | 'blind_125' | 'd_ge_2' | 'revised_6';
   onSelectNuclide: (z: number, n: number, zoomTo?: boolean) => void;
-  onHighlightSubset: (filter: 'none' | 'all_147' | 'blind_125' | 'd_ge_2') => void;
+  onHighlightSubset: (filter: 'none' | 'all_147' | 'blind_125' | 'd_ge_2' | 'revised_6') => void;
 }
 
 type SortKey = 'a' | 'dMin' | 'bareErr' | 'nmgatErr' | 'gain';
@@ -25,12 +26,19 @@ export const Ame2026Tab: React.FC<Ame2026TabProps> = ({
   model,
   selectedZ,
   selectedN,
+  highlightAme2026,
   onSelectNuclide,
   onHighlightSubset,
 }) => {
   const [subset, setSubset] = useState<AmeSubsetFilter>('all_147');
   const [sortKey, setSortKey] = useState<SortKey>('gain');
   const [sortAsc, setSortAsc] = useState(false);
+
+  useEffect(() => {
+    if (highlightAme2026 !== 'none') {
+      setSubset(highlightAme2026);
+    }
+  }, [highlightAme2026]);
 
   const activeSubsetObj = useMemo(() => {
     return summary.subsets.find((s) => s.id === subset) ?? summary.subsets[0];
@@ -107,10 +115,7 @@ export const Ame2026Tab: React.FC<Ame2026TabProps> = ({
 
   const handleFilterPick = (next: AmeSubsetFilter) => {
     setSubset(next);
-    if (next === 'all_147') onHighlightSubset('all_147');
-    else if (next === 'blind_125') onHighlightSubset('blind_125');
-    else if (next === 'd_ge_2') onHighlightSubset('d_ge_2');
-    else onHighlightSubset('all_147');
+    onHighlightSubset(next);
   };
 
   const toggleSort = (k: SortKey) => {
@@ -125,10 +130,13 @@ export const Ame2026Tab: React.FC<Ame2026TabProps> = ({
     <div>
       <div className="section-header" style={{ flexWrap: 'wrap' }}>
         <h3 className="section-title">Prospective AME2026 Validation (Frozen TrainA)</h3>
-        <button type="button" className="btn btn-sm" onClick={() => onHighlightSubset('none')}>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => onHighlightSubset('none')}>
           Clear Map Highlight
         </button>
       </div>
+      <p className="section-sub">
+        Frozen models trained solely on pre-2020 masses tested blind on newly evaluated AME2026 nuclei.
+      </p>
 
       <div className="quick-chips" style={{ marginBottom: '0.65rem' }}>
         {[
@@ -149,24 +157,24 @@ export const Ame2026Tab: React.FC<Ame2026TabProps> = ({
         ))}
       </div>
 
-      <div className="kpi-grid">
-        <div className="kpi-box">
-          <div className="kpi-label">Bare {model} RMSD</div>
-          <div className="kpi-value num">{activeStats.bareRmsd.toFixed(3)} MeV</div>
+      <div className="metric-strip">
+        <div className="metric-item">
+          <span className="metric-label">Bare {model} RMSD</span>
+          <span className="metric-value num">{activeStats.bareRmsd.toFixed(3)} MeV</span>
         </div>
-        <div className="kpi-box">
-          <div className="kpi-label">{model}+NMGAT RMSD</div>
-          <div className="kpi-value num val-pos">{activeStats.nmgatRmsd.toFixed(3)} MeV</div>
+        <div className="metric-item">
+          <span className="metric-label">{model}+NMGAT RMSD</span>
+          <span className="metric-value num val-pos">{activeStats.nmgatRmsd.toFixed(3)} MeV</span>
         </div>
-        <div className="kpi-box">
-          <div className="kpi-label">Relative Reduction</div>
-          <div className="kpi-value num val-pos">−{activeStats.relImpPct.toFixed(1)}%</div>
+        <div className="metric-item">
+          <span className="metric-label">Relative Reduction</span>
+          <span className="metric-value num val-pos">−{activeStats.relImpPct.toFixed(1)}%</span>
         </div>
-        <div className="kpi-box">
-          <div className="kpi-label">Win Rate vs Bare</div>
-          <div className="kpi-value num">
+        <div className="metric-item">
+          <span className="metric-label">Win Rate vs Bare</span>
+          <span className="metric-value num">
             {activeStats.wins}/{activeStats.n} ({activeStats.winRatePct.toFixed(0)}%)
-          </div>
+          </span>
         </div>
       </div>
 
@@ -178,12 +186,12 @@ export const Ame2026Tab: React.FC<Ame2026TabProps> = ({
       </div>
 
       {/* Derived Observables summary */}
-      <div className="section-card">
+      <div className="section-block">
         <h3 className="section-title" style={{ marginBottom: '0.45rem' }}>
           Derived Mass-Surface Observables ({model} vs Bare)
         </h3>
         <div className="table-wrapper" tabIndex={0} role="region" aria-labelledby="ame-obs-cap">
-          <table className="data-table">
+          <table className="table-flat">
             <caption id="ame-obs-cap">Derived observables involving newly measured AME2026 nuclides</caption>
             <thead>
               <tr>
@@ -210,39 +218,39 @@ export const Ame2026Tab: React.FC<Ame2026TabProps> = ({
       </div>
 
       {/* Clickable Nuclide Table */}
-      <div className="section-card">
+      <div className="section-block">
         <div className="section-header">
           <h3 className="section-title">Nuclides in Subset ({rows.length})</h3>
           <span className="ctrl-label">Click row to inspect &amp; zoom</span>
         </div>
-        <div className="table-wrapper" tabIndex={0} role="region" aria-labelledby="ame-nuc-cap">
-          <table className="data-table">
+        <div className="table-scroll" tabIndex={0} role="region" aria-labelledby="ame-nuc-cap">
+          <table className="table-flat">
             <caption id="ame-nuc-cap">AME2026 nuclide errors and improvements for {model}</caption>
             <thead>
               <tr>
-                <th scope="col">
-                  <button type="button" className="btn btn-sm" onClick={() => toggleSort('a')}>
-                    Nuclide
+                <th scope="col" aria-sort={sortKey === 'a' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="th-sort-btn align-start" onClick={() => toggleSort('a')}>
+                    Nuclide {sortKey === 'a' ? (sortAsc ? '▲' : '▼') : ''}
                   </button>
                 </th>
-                <th scope="col">
-                  <button type="button" className="btn btn-sm" onClick={() => toggleSort('dMin')}>
-                    d_min
+                <th scope="col" aria-sort={sortKey === 'dMin' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="th-sort-btn" onClick={() => toggleSort('dMin')}>
+                    d_min {sortKey === 'dMin' ? (sortAsc ? '▲' : '▼') : ''}
                   </button>
                 </th>
-                <th scope="col">
-                  <button type="button" className="btn btn-sm" onClick={() => toggleSort('bareErr')}>
-                    Bare Res
+                <th scope="col" aria-sort={sortKey === 'bareErr' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="th-sort-btn" onClick={() => toggleSort('bareErr')}>
+                    Bare Res {sortKey === 'bareErr' ? (sortAsc ? '▲' : '▼') : ''}
                   </button>
                 </th>
-                <th scope="col">
-                  <button type="button" className="btn btn-sm" onClick={() => toggleSort('nmgatErr')}>
-                    NMGAT Res
+                <th scope="col" aria-sort={sortKey === 'nmgatErr' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="th-sort-btn" onClick={() => toggleSort('nmgatErr')}>
+                    NMGAT Res {sortKey === 'nmgatErr' ? (sortAsc ? '▲' : '▼') : ''}
                   </button>
                 </th>
-                <th scope="col">
-                  <button type="button" className="btn btn-sm" onClick={() => toggleSort('gain')}>
-                    Gain
+                <th scope="col" aria-sort={sortKey === 'gain' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="th-sort-btn" onClick={() => toggleSort('gain')}>
+                    Gain {sortKey === 'gain' ? (sortAsc ? '▲' : '▼') : ''}
                   </button>
                 </th>
               </tr>
@@ -273,7 +281,7 @@ export const Ame2026Tab: React.FC<Ame2026TabProps> = ({
         </div>
       </div>
 
-      <div className="section-card">
+      <div className="section-block">
         <h3 className="section-title" style={{ marginBottom: '0.35rem' }}>
           Notable AME2026 Highlights
         </h3>

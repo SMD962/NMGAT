@@ -205,13 +205,14 @@ export const NuclideAttentionTab: React.FC<NuclideAttentionTabProps> = ({
       </div>
 
       {/* 3-model predictions table */}
-      <div className="section-card">
+      <div className="section-block">
         <div className="section-header">
           <h3 className="section-title">Binding Energy Predictions Across Models (MeV)</h3>
           <span className="ctrl-label">Residual = E_pred − E_exp</span>
         </div>
+        <p className="section-sub">Bare physics-model prediction vs NMGAT AI correction (values closest to zero are better).</p>
         <div className="table-wrapper" tabIndex={0} role="region" aria-labelledby="model-comp-cap">
-          <table className="data-table">
+          <table className="table-flat">
             <caption id="model-comp-cap">
               Comparison of bare theory, NMGAT 200-seed mean, Ensemble SD, and residuals for {name}
             </caption>
@@ -254,7 +255,7 @@ export const NuclideAttentionTab: React.FC<NuclideAttentionTabProps> = ({
       </div>
 
       {/* 3x3 Local Graph Attention Explorer */}
-      <div className="section-card">
+      <div className="section-block">
         <div className="section-header" style={{ flexWrap: 'wrap' }}>
           <h3 className="section-title">3×3 Local GATv2 Attention ({model}, 200-Seed Mean)</h3>
           <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -298,40 +299,45 @@ export const NuclideAttentionTab: React.FC<NuclideAttentionTabProps> = ({
           </div>
         ) : (
           <>
-            <div className="kpi-grid">
-              <div className="kpi-box">
-                <div className="kpi-label">Diag / Axial Ratio</div>
-                <div className="kpi-value num">{ratioVal !== null ? ratioVal.toFixed(3) : '—'}</div>
+            <p className="section-sub">
+              How strongly the AI weights each neighbor (3×3 grid around {name}). Higher diagonal weight tracks neutron-proton pairing/quadrupole correlations; click any neighbor box to jump.
+            </p>
+            <div className="metric-strip">
+              <div className="metric-item">
+                <span className="metric-label">Diag / Axial Focus</span>
+                <span className="metric-value num">{ratioVal !== null ? ratioVal.toFixed(3) : '—'}</span>
               </div>
-              <div className="kpi-box">
-                <div className="kpi-label">Self-Loop α₀</div>
-                <div className="kpi-value num">{selfVal !== null ? selfVal.toFixed(3) : '—'}</div>
-              </div>
-              <div className="kpi-box">
-                <div className="kpi-label">Entropy H (nats)</div>
-                <div className="kpi-value num">{entVal !== null ? entVal.toFixed(3) : '—'}</div>
-              </div>
-              <div className="kpi-box">
-                <div className="kpi-label">Drift (ΔZ, ΔN)</div>
-                <div className="kpi-value num">
-                  {driftZVal !== null && driftNVal !== null
-                    ? `(${driftZVal >= 0 ? '+' : ''}${driftZVal.toFixed(2)}, ${driftNVal >= 0 ? '+' : ''}${driftNVal.toFixed(2)})`
-                    : '—'}
-                </div>
+              <div className="metric-item">
+                <span className="metric-label">Self-Weight α₀</span>
+                <span className="metric-value num">{selfVal !== null ? `${(selfVal * 100).toFixed(1)}%` : '—'}</span>
               </div>
             </div>
 
-            <div className="filter-row" style={{ marginBottom: '0.45rem' }}>
+            <details className="flat-disclosure" style={{ marginBottom: '0.5rem' }}>
+              <summary>More attention stats &amp; Garvey–Kelson stencil</summary>
+              <div className="metric-strip">
+                <div className="metric-item">
+                  <span className="metric-label">Entropy H (nats)</span>
+                  <span className="metric-value num">{entVal !== null ? entVal.toFixed(3) : '—'}</span>
+                </div>
+                <div className="metric-item">
+                  <span className="metric-label">Drift (ΔZ, ΔN)</span>
+                  <span className="metric-value num">
+                    {driftZVal !== null && driftNVal !== null
+                      ? `(${driftZVal >= 0 ? '+' : ''}${driftZVal.toFixed(2)}, ${driftNVal >= 0 ? '+' : ''}${driftNVal.toFixed(2)})`
+                      : '—'}
+                  </span>
+                </div>
+              </div>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem' }}>
                 <input
                   type="checkbox"
                   checked={showGkOverlay}
                   onChange={(e) => setShowGkOverlay(e.target.checked)}
                 />
-                <span>Overlay Garvey–Kelson 6-nuclide stencil</span>
+                <span>Overlay Garvey–Kelson 6-nuclide local stencil</span>
               </label>
-              <span className="ctrl-label">Click neighbor cell to jump</span>
-            </div>
+            </details>
 
             <svg
               ref={attentionSvgRef}
@@ -469,21 +475,35 @@ export const NuclideAttentionTab: React.FC<NuclideAttentionTabProps> = ({
                 );
               })}
 
-              {/* Drift vector from center */}
-              {driftZVal !== null && driftNVal !== null && Math.hypot(driftZVal, driftNVal) > 0.01 && (
-                <g pointerEvents="none">
-                  <circle cx={180} cy={160} r="3" fill="var(--neg-text)" />
-                  <line
-                    x1={180}
-                    y1={160}
-                    x2={180 + Math.max(-86, Math.min(86, driftNVal * 145))}
-                    y2={160 - Math.max(-78, Math.min(78, driftZVal * 145))}
-                    stroke="var(--neg-text)"
-                    strokeWidth="2.4"
-                    markerEnd="url(#drift-arrow)"
-                  />
-                </g>
-              )}
+              {/* Drift vector anchored cleanly outside the center box */}
+              {driftZVal !== null && driftNVal !== null && Math.hypot(driftZVal, driftNVal) > 0.01 && (() => {
+                const dx = driftNVal;
+                const dy = -driftZVal;
+                const mag = Math.hypot(dx, dy);
+                const scaleEdge = Math.min(
+                  dx !== 0 ? 42 / Math.abs(dx) : Infinity,
+                  dy !== 0 ? 37 / Math.abs(dy) : Infinity
+                );
+                const x1 = 180 + dx * scaleEdge;
+                const y1 = 160 + dy * scaleEdge;
+                const arrowLen = Math.min(48, mag * 90 + 14);
+                const x2 = Math.max(28, Math.min(332, x1 + (dx / mag) * arrowLen));
+                const y2 = Math.max(24, Math.min(298, y1 + (dy / mag) * arrowLen));
+                return (
+                  <g pointerEvents="none">
+                    <circle cx={x1} cy={y1} r="2.6" fill="var(--neg-text)" />
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="var(--neg-text)"
+                      strokeWidth="2.4"
+                      markerEnd="url(#drift-arrow)"
+                    />
+                  </g>
+                );
+              })()}
 
               {/* Compact legend inside SVG */}
               <text x="180" y="316" textAnchor="middle" fontSize="10" fill="var(--text-muted)">
@@ -495,39 +515,39 @@ export const NuclideAttentionTab: React.FC<NuclideAttentionTabProps> = ({
       </div>
 
       {/* Derived physics observables */}
-      <div className="section-card">
-        <div className="section-header">
-          <h3 className="section-title">Derived Nuclear Observables ({model}+NMGAT vs Exp)</h3>
-        </div>
-        <div className="table-wrapper" tabIndex={0} role="region" aria-labelledby="derived-obs-cap">
-          <table className="data-table">
-            <caption id="derived-obs-cap">
-              Derived separation energies, decay Q values, and pairing/shell gaps for {name}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Observable</th>
-                <th scope="col">{model}+NMGAT</th>
-                <th scope="col">Experiment</th>
-                <th scope="col">NMGAT − Exp</th>
-              </tr>
-            </thead>
-            <tbody>
-              {derived.map((row) => {
-                const diff =
-                  row.pred !== null && row.exp !== null ? row.pred - row.exp : null;
-                return (
-                  <tr key={row.label}>
-                    <th scope="row">{row.label}</th>
-                    <td>{fmtMeV(row.pred, 3)}</td>
-                    <td>{fmtMeV(row.exp, 3)}</td>
-                    <td>{fmtSignedMeV(diff, 3)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      <div className="section-block">
+        <details className="flat-disclosure">
+          <summary>Derived Nuclear Observables ({model}+NMGAT vs Exp: B/A, S_n, S_2n, Q_α, Q_β−)</summary>
+          <div className="table-wrapper" tabIndex={0} role="region" aria-labelledby="derived-obs-cap">
+            <table className="table-flat">
+              <caption id="derived-obs-cap">
+                Derived separation energies, decay Q values, and pairing/shell gaps for {name}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Observable</th>
+                  <th scope="col">{model}+NMGAT</th>
+                  <th scope="col">Experiment</th>
+                  <th scope="col">NMGAT − Exp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {derived.map((row) => {
+                  const diff =
+                    row.pred !== null && row.exp !== null ? row.pred - row.exp : null;
+                  return (
+                    <tr key={row.label}>
+                      <th scope="row">{row.label}</th>
+                      <td>{fmtMeV(row.pred, 3)}</td>
+                      <td>{fmtMeV(row.exp, 3)}</td>
+                      <td>{fmtSignedMeV(diff, 3)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </details>
       </div>
     </div>
   );

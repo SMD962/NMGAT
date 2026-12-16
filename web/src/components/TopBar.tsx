@@ -27,6 +27,8 @@ interface TopBarProps {
   onToggleTheme: () => void;
   onOpenExport: () => void;
   onOpenAbout: () => void;
+  showGuide: boolean;
+  onShowGuide: () => void;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
 }
 
@@ -54,12 +56,21 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleTheme,
   onOpenExport,
   onOpenAbout,
+  showGuide,
+  onShowGuide,
   searchInputRef,
 }) => {
   const [query, setQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [isComposing, setIsComposing] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+
+  const activeFilterCount =
+    (filters.highlightAme2026 !== 'none' ? 1 : 0) +
+    (filters.splitFilter !== 'all' ? 1 : 0) +
+    (!filters.showMagicLines ? 1 : 0) +
+    (!filters.showNequalsZ ? 1 : 0) +
+    (filters.zMin > 8 || filters.zMax < 122 || filters.nMin > 8 || filters.nMax < 183 ? 1 : 0);
 
   const suggestions = useMemo(() => {
     const q = query.trim();
@@ -121,8 +132,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="topbar">
       <div className="brand">
-        <h1>NMGAT Explorer</h1>
-        <span className="version-pill">{version.label}</span>
+        <h1>NMGAT</h1>
+        <span className="brand-sub">Nuclear Mass Graph Attention</span>
       </div>
 
       <div className="topbar-controls">
@@ -143,7 +154,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <div className="ctrl-group">
-          <label className="ctrl-label" htmlFor="color-layer-select">Layer</label>
+          <label className="ctrl-label" htmlFor="color-layer-select">Map</label>
           <select
             id="color-layer-select"
             className="select-ctrl"
@@ -191,10 +202,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               aria-label="Search nuclide"
               autoComplete="off"
             />
-            <button type="submit" className="btn btn-sm">
-              Go
-            </button>
-
             {dropdownOpen && suggestions.length > 0 && (
               <ul className="search-results" role="listbox" aria-label="Matching nuclides">
                 {suggestions.map((item) => (
@@ -233,10 +240,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           id="filters-trigger"
           type="button"
-          className="btn"
+          className={activeFilterCount > 0 ? 'btn btn-filter-active' : 'btn'}
           popoverTarget="chart-filters-popover"
         >
-          Filters
+          {activeFilterCount > 0 ? `Filters (${activeFilterCount})` : 'Filters'}
         </button>
 
         <div id="chart-filters-popover" popover="auto" className="filter-popover" aria-label="Chart overlays and filters">
@@ -288,6 +295,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               <option value="all_147">All 147 new AME2026 nuclei</option>
               <option value="blind_125">125 purely blind nuclides</option>
               <option value="d_ge_2">11 two-step extrapolations (d=2)</option>
+              <option value="revised_6">6 revised NEW23 (&gt;50 keV)</option>
             </select>
           </div>
 
@@ -401,9 +409,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
 
+        {!showGuide && (
+          <button type="button" className="btn btn-ghost" onClick={onShowGuide}>
+            Guide
+          </button>
+        )}
+
         <button
           type="button"
-          className="btn"
+          className="btn btn-ghost"
           onClick={onToggleTheme}
           aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
         >
@@ -417,11 +431,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
         </button>
 
-        <button type="button" className="btn" onClick={onOpenExport}>
+        <button type="button" className="btn btn-ghost" onClick={onOpenExport}>
           Export
         </button>
 
-        <button type="button" className="btn btn-primary" onClick={onOpenAbout}>
+        <button type="button" className="btn btn-ghost" onClick={onOpenAbout}>
           About &amp; Cite
         </button>
       </div>

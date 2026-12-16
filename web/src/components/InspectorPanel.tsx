@@ -35,7 +35,8 @@ interface InspectorPanelProps {
   isChainDocked: boolean;
   onToggleChainDock: () => void;
   onSelectNuclide: (z: number, n: number, zoomTo?: boolean) => void;
-  onHighlightSubset: (f: 'none' | 'all_147' | 'blind_125' | 'd_ge_2') => void;
+  highlightAme2026: 'none' | 'all_147' | 'blind_125' | 'd_ge_2' | 'revised_6';
+  onHighlightSubset: (f: 'none' | 'all_147' | 'blind_125' | 'd_ge_2' | 'revised_6') => void;
   attentionSvgRef: React.RefObject<SVGSVGElement | null>;
   chainSvgRef: React.RefObject<SVGSVGElement | null>;
 }
@@ -67,6 +68,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   isChainDocked,
   onToggleChainDock,
   onSelectNuclide,
+  highlightAme2026,
   onHighlightSubset,
   attentionSvgRef,
   chainSvgRef,
@@ -158,6 +160,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               model={model}
               selectedZ={selectedZ}
               selectedN={selectedN}
+              highlightAme2026={highlightAme2026}
               onSelectNuclide={onSelectNuclide}
               onHighlightSubset={onHighlightSubset}
             />

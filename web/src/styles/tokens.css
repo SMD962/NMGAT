@@ -64,6 +64,7 @@
   --chart-unmeasured: var(--paper-unmeasured);
   --scrollbar-track: #eceae4;
   --scrollbar-thumb: #9aa5b1;
+  --shadow-float: 0 8px 24px rgb(15 23 42 / 0.14);
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -107,6 +108,7 @@
     --chart-unmeasured: var(--dark-unmeasured);
     --scrollbar-track: #1b222a;
     --scrollbar-thumb: #5b6978;
+    --shadow-float: 0 10px 28px rgb(0 0 0 / 0.45);
   }
 }
 
@@ -132,7 +134,22 @@
     --chart-unmeasured: light-dark(var(--paper-unmeasured), var(--dark-unmeasured));
     --scrollbar-track: light-dark(#eceae4, #1b222a);
     --scrollbar-thumb: light-dark(#8b97a4, #627080);
+    --shadow-float: 0 8px 24px rgb(15 23 42 / 0.14);
   }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-float: 0 10px 28px rgb(0 0 0 / 0.45);
+  }
+}
+
+:root:has(> head > meta[name='color-scheme'][content='light']) {
+  --shadow-float: 0 8px 24px rgb(15 23 42 / 0.14);
+}
+
+:root:has(> head > meta[name='color-scheme'][content='dark']) {
+  --shadow-float: 0 10px 28px rgb(0 0 0 / 0.45);
 }
 
 @layer reset {
@@ -198,6 +215,15 @@
     min-block-size: 100dvh;
     background-color: var(--bg-page);
     color: var(--text-primary);
+  }
+
+  a:any-link {
+    color: var(--pos-text);
+    text-underline-offset: 2px;
+  }
+
+  a:any-link:hover {
+    color: var(--accent);
   }
 
   :where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {

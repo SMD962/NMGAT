@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { buildColormapLut, cssLinearGradient, sampleColormap } from '../lib/colormaps';
+import { buildColormapRgbLut, cssLinearGradient, sampleColormap } from '../lib/colormaps';
 import { downloadBlob, resolveExportPalette } from '../lib/exporters';
 import { getLayerColormap, getLayerSpec, normalizeValueToT } from '../lib/layers';
 import { fmtMeV, fmtSignedMeV, formatNuclideName, nuclideKey } from '../lib/physics';
@@ -44,6 +44,22 @@ interface NuclideChartCanvasProps {
   swipeEnabled: boolean;
   theme: RenderedTheme;
   onSelectNuclide: (z: number, n: number) => void;
+  onClearHighlight: () => void;
+  showGuide: boolean;
+  onDismissGuide: () => void;
+  onSelectPreset: (preset: 'ldm_swipe' | 'ame26_blind' | 'sn100_attn') => void;
+}
+
+function isNuclideHighlighted(
+  c: NuclidesDataset['columns'],
+  i: number,
+  hl: ChartFilterState['highlightAme2026']
+): boolean {
+  if (hl === 'all_147') return c.new147[i];
+  if (hl === 'blind_125') return c.blind125[i];
+  if (hl === 'd_ge_2') return c.new147[i] && c.dMin[i] >= 2;
+  if (hl === 'revised_6') return c.split[i] === 'Test' && c.rev[i] !== null && Math.abs(c.rev[i]!) > 0.05;
+  return false;
 }
 
 interface Viewport {
@@ -72,6 +88,10 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
       swipeEnabled,
       theme,
       onSelectNuclide,
+      onClearHighlight,
+      showGuide,
+      onDismissGuide,
+      onSelectPreset,
     },
     ref
   ) => {
@@ -95,7 +115,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
       return spec.defaultRange;
     }, [swipeEnabled, model, spec]);
 
-    const lut = useMemo(() => buildColormapLut(activeColormap, 256), [activeColormap]);
+    const lut = useMemo(() => buildColormapRgbLut(activeColormap, 256), [activeColormap]);
     const swipeBareSpec = useMemo(() => getLayerSpec('bare_res_26'), []);
     const activeNormSpec = swipeEnabled ? swipeBareSpec : spec;
 
@@ -210,6 +230,60 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
         }
 
         const swipeX = Math.round(w * swipeRatio);
+        const hlMode = filters.highlightAme2026;
+        const hasHl = hlMode !== 'none';
+
+        const drawSingleCell = (
+          i: number,
+          val: number | null,
+          isHlCell: boolean,
+          sx: number,
+          sy: number
+        ) => {
+          const zi = c.z[i];
+          const ni = c.n[i];
+          const entry =
+            val === null || !Number.isFinite(val)
+              ? null
+              : lut[Math.min(255, Math.max(0, Math.round(normalizeValueToT(val, activeNormSpec, activeRange) * 255)))];
+          ctx.fillStyle = entry ? entry.css : pal.unmeasured;
+          ctx.fillRect(sx, sy, boxSize, boxSize);
+
+          if (isHlCell) {
+            const outset = v.cellPx < 10 ? 0.5 : 0;
+            const ringColor = c.dMin[i] >= 2 ? pal.hlD2 : pal.hlPrimary;
+            ctx.strokeStyle = pal.hlHalo;
+            ctx.lineWidth = v.cellPx < 10 ? 2.6 : 3.2;
+            ctx.strokeRect(
+              sx - outset,
+              sy - outset,
+              Math.max(1, boxSize + outset * 2),
+              Math.max(1, boxSize + outset * 2)
+            );
+            ctx.strokeStyle = ringColor;
+            ctx.lineWidth = v.cellPx < 10 ? 1.5 : 2.1;
+            ctx.strokeRect(
+              sx - outset,
+              sy - outset,
+              Math.max(1, boxSize + outset * 2),
+              Math.max(1, boxSize + outset * 2)
+            );
+          }
+
+          // LOD labels when zoomed in with adaptive ink contrast
+          if (v.cellPx >= 28) {
+            ctx.fillStyle = entry ? entry.textInk : pal.ink;
+            const fontSize = Math.min(11, Math.max(8, Math.floor(v.cellPx * 0.27)));
+            ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(formatNuclideName(zi, ni, c.el[i]), sx + boxSize / 2, sy + boxSize * 0.36);
+            if (val !== null && Number.isFinite(val)) {
+              ctx.font = `500 ${Math.max(7.5, fontSize - 1)}px ui-monospace, monospace`;
+              ctx.fillText(val.toFixed(2), sx + boxSize / 2, sy + boxSize * 0.72);
+            }
+          }
+        };
 
         const drawCellsPass = (valArr: (number | null)[], clipLeft?: number, clipRight?: number) => {
           ctx.save();
@@ -219,51 +293,38 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
             ctx.clip();
           }
 
+          if (hasHl) {
+            ctx.globalAlpha = 0.22;
+          }
           for (let i = 0; i < nuclides.count; i++) {
             const zi = c.z[i];
             const ni = c.n[i];
             if (zi < filters.zMin || zi > filters.zMax || ni < filters.nMin || ni > filters.nMax) continue;
             if (filters.splitFilter !== 'all' && c.split[i] !== filters.splitFilter) continue;
+            if (hasHl && isNuclideHighlighted(c, i, hlMode)) continue;
 
             const sx = w / 2 + (ni - v.cx) * v.cellPx - half + gap / 2;
             const sy = h / 2 - (zi - v.cy) * v.cellPx - half + gap / 2;
             if (sx + boxSize < 0 || sx > w || sy + boxSize < 0 || sy > h) continue;
+            drawSingleCell(i, valArr[i], false, sx, sy);
+          }
 
-            const val = valArr[i];
-            if (val === null || !Number.isFinite(val)) {
-              ctx.fillStyle = pal.unmeasured;
-            } else {
-              const t = normalizeValueToT(val, activeNormSpec, activeRange);
-              const lutIdx = Math.min(255, Math.max(0, Math.round(t * 255)));
-              ctx.fillStyle = lut[lutIdx];
-            }
-            ctx.fillRect(sx, sy, boxSize, boxSize);
+          if (hasHl) {
+            ctx.globalAlpha = 1;
+            for (let i = 0; i < nuclides.count; i++) {
+              const zi = c.z[i];
+              const ni = c.n[i];
+              if (zi < filters.zMin || zi > filters.zMax || ni < filters.nMin || ni > filters.nMax) continue;
+              if (filters.splitFilter !== 'all' && c.split[i] !== filters.splitFilter) continue;
+              if (!isNuclideHighlighted(c, i, hlMode)) continue;
 
-            // AME2026 highlights
-            let highlight = false;
-            if (filters.highlightAme2026 === 'all_147' && c.new147[i]) highlight = true;
-            if (filters.highlightAme2026 === 'blind_125' && c.blind125[i]) highlight = true;
-            if (filters.highlightAme2026 === 'd_ge_2' && c.new147[i] && c.dMin[i] >= 2) highlight = true;
-            if (highlight) {
-              ctx.strokeStyle = c.dMin[i] >= 2 ? '#15803d' : '#111827';
-              ctx.lineWidth = Math.max(1.2, Math.min(2.2, v.cellPx * 0.14));
-              ctx.strokeRect(sx + 0.5, sy + 0.5, Math.max(1, boxSize - 1), Math.max(1, boxSize - 1));
-            }
-
-            // LOD labels when zoomed in
-            if (v.cellPx >= 28) {
-              ctx.fillStyle = pal.ink;
-              const fontSize = Math.min(11, Math.max(8, Math.floor(v.cellPx * 0.27)));
-              ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(formatNuclideName(zi, ni, c.el[i]), sx + boxSize / 2, sy + boxSize * 0.36);
-              if (val !== null && Number.isFinite(val)) {
-                ctx.font = `500 ${Math.max(7.5, fontSize - 1)}px ui-monospace, monospace`;
-                ctx.fillText(val.toFixed(2), sx + boxSize / 2, sy + boxSize * 0.72);
-              }
+              const sx = w / 2 + (ni - v.cx) * v.cellPx - half + gap / 2;
+              const sy = h / 2 - (zi - v.cy) * v.cellPx - half + gap / 2;
+              if (sx + boxSize < 0 || sx > w || sy + boxSize < 0 || sy > h) continue;
+              drawSingleCell(i, valArr[i], true, sx, sy);
             }
           }
+
           ctx.restore();
         };
 
@@ -274,17 +335,28 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
           drawCellsPass(values);
         }
 
-        // Selected nuclide reticle
+        // Hover cell outline
         const selIdx = byKey.get(nuclideKey(selectedZ, selectedN));
+        if (hoveredIdx !== null && hoveredIdx !== selIdx) {
+          const { x, y } = worldToScreen(c.n[hoveredIdx], c.z[hoveredIdx], v, w, h);
+          const pad = Math.max(v.cellPx, 6);
+          ctx.save();
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x - pad / 2 - 0.5, y - pad / 2 - 0.5, pad + 1, pad + 1);
+          ctx.restore();
+        }
+
+        // Selected nuclide reticle
         if (selIdx !== undefined) {
           const { x, y } = worldToScreen(selectedN, selectedZ, v, w, h);
           const pad = Math.max(v.cellPx, 8);
           ctx.save();
-          ctx.strokeStyle = pal.ink;
-          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = pal.hlHalo;
+          ctx.lineWidth = 2.6;
           ctx.strokeRect(x - pad / 2 - 1, y - pad / 2 - 1, pad + 2, pad + 2);
           ctx.strokeStyle = pal.accent;
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.8;
           ctx.strokeRect(x - pad / 2 - 3, y - pad / 2 - 3, pad + 6, pad + 6);
           ctx.restore();
         }
@@ -312,7 +384,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
         for (let zz = zStart; zz <= zEnd; zz += step) {
           if (zz < 8) continue;
           const { y } = worldToScreen(0, zz, v, w, h);
-          if (y > 18 && y < h - 22) {
+          if (y > 44 && y < h - 22) {
             ctx.fillText(`Z=${zz}`, 6, y);
           }
         }
@@ -333,6 +405,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
         byKey,
         selectedZ,
         selectedN,
+        hoveredIdx,
         worldToScreen,
       ]
     );
@@ -398,8 +471,11 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
           const gap = view.cellPx >= 10 ? 0.8 : view.cellPx >= 5 ? 0.35 : 0;
           const boxSize = Math.max(1, view.cellPx - gap);
           const half = view.cellPx * 0.5;
-          const rects: string[] = [];
+          const baseRects: string[] = [];
+          const hlRects: string[] = [];
           const valSource = swipeEnabled ? nmgatResValues : values;
+          const hlMode = filters.highlightAme2026;
+          const hasHl = hlMode !== 'none';
           for (let i = 0; i < nuclides.count; i++) {
             const zi = c.z[i];
             const ni = c.n[i];
@@ -413,12 +489,21 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
               val === null || !Number.isFinite(val)
                 ? pal.unmeasured
                 : sampleColormap(activeColormap, normalizeValueToT(val, activeNormSpec, activeRange));
-            rects.push(
-              `<rect x="${sx.toFixed(2)}" y="${sy.toFixed(2)}" width="${boxSize.toFixed(2)}" height="${boxSize.toFixed(2)}" fill="${fill}" />`
-            );
+            const hl = hasHl && isNuclideHighlighted(c, i, hlMode);
+            if (hl) {
+              const ringColor = c.dMin[i] >= 2 ? pal.hlD2 : pal.hlPrimary;
+              hlRects.push(
+                `<rect x="${sx.toFixed(2)}" y="${sy.toFixed(2)}" width="${boxSize.toFixed(2)}" height="${boxSize.toFixed(2)}" fill="${fill}" stroke="${ringColor}" stroke-width="1.4" />`
+              );
+            } else {
+              const op = hasHl ? ' fill-opacity="0.22"' : '';
+              baseRects.push(
+                `<rect x="${sx.toFixed(2)}" y="${sy.toFixed(2)}" width="${boxSize.toFixed(2)}" height="${boxSize.toFixed(2)}" fill="${fill}"${op} />`
+              );
+            }
           }
           const bgRect = pal.bg ? `<rect x="0" y="0" width="${size.w}" height="${size.h}" fill="${pal.bg}" />` : '';
-          return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size.w} ${size.h}" width="${size.w}" height="${size.h}">${bgRect}${rects.join('')}</svg>`;
+          return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size.w} ${size.h}" width="${size.w}" height="${size.h}">${bgRect}${baseRects.join('')}${hlRects.join('')}</svg>`;
         },
       }),
       [
@@ -538,8 +623,72 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
       return { zi, ni, name, split: c.split[hoveredIdx], val, bare, sd, in147: c.new147[hoveredIdx] };
     }, [hoveredIdx, nuclides, swipeEnabled, nmgatResValues, values, bareResValues, model]);
 
+    const hlStats = useMemo(() => {
+      const hl = filters.highlightAme2026;
+      if (hl === 'none') return null;
+      const c = nuclides.columns;
+      let total = 0;
+      let d2 = 0;
+      for (let i = 0; i < nuclides.count; i++) {
+        if (!isNuclideHighlighted(c, i, hl)) continue;
+        total++;
+        if (c.dMin[i] >= 2) d2++;
+      }
+      const label =
+        hl === 'all_147'
+          ? 'AME2026 New'
+          : hl === 'blind_125'
+          ? 'Blind Test'
+          : hl === 'd_ge_2'
+          ? 'Two-step d=2'
+          : 'Revised NEW23 (>50 keV)';
+      return {
+        total,
+        d2,
+        label,
+        isD2Only: hl === 'd_ge_2',
+        showD2Swatch: hl === 'all_147' || hl === 'blind_125',
+      };
+    }, [filters.highlightAme2026, nuclides]);
+
+    const fmtLegendTick = (val: number) => {
+      const rounded = Math.abs(val) < 1 && val !== 0 ? val.toFixed(2) : val % 1 !== 0 ? val.toFixed(1) : String(val);
+      return activeNormSpec.centerValue === 0 && val > 0 ? `+${rounded}` : rounded;
+    };
+
+    const hlPal = resolveExportPalette('theme', theme);
+
     return (
       <section className="chart-pane" aria-label="Interactive Nuclide Chart">
+        {showGuide && (
+          <div className="guide-strip" role="region" aria-label="Quick start guide">
+            <div className="guide-strip-main">
+              <span className="guide-strip-text">
+                <strong>Quick start:</strong> Each square is a nucleus (Z, N). Click any cell or try:
+              </span>
+              <div className="guide-chips">
+                <button type="button" className="guide-chip" onClick={() => onSelectPreset('ldm_swipe')}>
+                  Before / After (LDM)
+                </button>
+                <button type="button" className="guide-chip" onClick={() => onSelectPreset('ame26_blind')}>
+                  AME2026 Blind Test
+                </button>
+                <button type="button" className="guide-chip" onClick={() => onSelectPreset('sn100_attn')}>
+                  Magic ¹⁰⁰Sn Attention
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="guide-dismiss"
+              onClick={onDismissGuide}
+              aria-label="Dismiss quick start guide"
+              title="Dismiss guide"
+            >
+              ×
+            </button>
+          </div>
+        )}
         <div ref={stageRef} className="canvas-stage">
           <canvas
             ref={canvasRef}
@@ -572,42 +721,62 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
           />
 
           <div className="chart-toolbar-float">
-            <button
-              type="button"
-              className="btn btn-sm"
-              aria-label="Zoom in"
-              onClick={() => setView((v) => ({ ...v, cellPx: Math.min(64, v.cellPx * 1.35) }))}
-            >
-              +
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              aria-label="Zoom out"
-              onClick={() => setView((v) => ({ ...v, cellPx: Math.max(2.2, v.cellPx / 1.35) }))}
-            >
-              −
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => setView(computeFitView(size.w, size.h))}>
-              Whole Chart
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setView(computeFitView(size.w, size.h, 8, 172, 8, 110))}
-            >
-              Fit Measured
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() =>
-                setView((prev) => ({ cx: selectedN, cy: selectedZ, cellPx: Math.max(prev.cellPx, 24) }))
-              }
-            >
-              Center Selected
-            </button>
+            <div className="pill-group" role="group" aria-label="Chart zoom and framing">
+              <button
+                type="button"
+                aria-label="Zoom in"
+                onClick={() => setView((v) => ({ ...v, cellPx: Math.min(64, v.cellPx * 1.35) }))}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                aria-label="Zoom out"
+                onClick={() => setView((v) => ({ ...v, cellPx: Math.max(2.2, v.cellPx / 1.35) }))}
+              >
+                −
+              </button>
+              <button type="button" onClick={() => setView(computeFitView(size.w, size.h))}>
+                Whole Chart
+              </button>
+              <button
+                type="button"
+                onClick={() => setView(computeFitView(size.w, size.h, 8, 172, 8, 110))}
+              >
+                Fit Measured
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setView((prev) => ({ cx: selectedN, cy: selectedZ, cellPx: Math.max(prev.cellPx, 24) }))
+                }
+              >
+                Center Selected
+              </button>
+            </div>
           </div>
+
+          {hlStats && (
+            <div className={swipeEnabled ? 'hl-banner below-swipe' : 'hl-banner'} role="status">
+              <span
+                className="swatch-dot"
+                style={{ background: hlStats.isD2Only ? hlPal.hlD2 : hlPal.hlPrimary }}
+                aria-hidden="true"
+              />
+              <span>
+                <strong>{hlStats.label}</strong> ({hlStats.total})
+              </span>
+              {hlStats.showD2Swatch && hlStats.d2 > 0 && (
+                <>
+                  <span className="swatch-dot" style={{ background: hlPal.hlD2 }} aria-hidden="true" />
+                  <span>d=2 ({hlStats.d2})</span>
+                </>
+              )}
+              <button type="button" className="btn btn-sm btn-ghost" onClick={onClearHighlight}>
+                Clear
+              </button>
+            </div>
+          )}
 
           {swipeEnabled && (
             <>
@@ -669,13 +838,19 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
                 ? `Residual E_pred − E_exp (MeV)`
                 : `${spec.shortLabel} (${spec.unit})`}
             </span>
-            <span className="mono" style={{ fontSize: '0.72rem' }}>{activeRange[0]}</span>
+            <span className="mono" style={{ fontSize: '0.72rem' }}>{fmtLegendTick(activeRange[0])}</span>
             <span
               className="colorbar-gradient"
               style={{ background: cssLinearGradient(activeColormap) }}
               aria-hidden="true"
             />
-            <span className="mono" style={{ fontSize: '0.72rem' }}>+{activeRange[1]}</span>
+            <span className="mono" style={{ fontSize: '0.72rem' }}>{fmtLegendTick(activeRange[1])}</span>
+            {activeNormSpec.centerValue !== undefined && (
+              <span className="ctrl-label">mid={activeNormSpec.centerValue}</span>
+            )}
+            <span className="ctrl-label">
+              &middot; Grey = {!swipeEnabled && layer.startsWith('attn_') ? 'outside 3,564 graph' : 'unmeasured'}
+            </span>
           </div>
 
           <div className="quick-chips">

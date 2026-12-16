@@ -201,7 +201,7 @@ export interface Ame2026Summary {
 export interface ChartFilterState {
   showMagicLines: boolean;
   showNequalsZ: boolean;
-  highlightAme2026: 'none' | 'all_147' | 'blind_125' | 'd_ge_2';
+  highlightAme2026: 'none' | 'all_147' | 'blind_125' | 'd_ge_2' | 'revised_6';
   splitFilter: 'all' | 'Train' | 'Test' | 'Unlabelled';
   zMin: number;
   zMax: number;

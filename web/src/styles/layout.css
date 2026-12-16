@@ -32,15 +32,17 @@
     letter-spacing: -0.015em;
   }
 
-  .version-pill {
-    font-size: 0.72rem;
-    font-weight: 600;
-    padding: 0.14rem 0.48rem;
-    border-radius: 999px;
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-subtle);
+  .brand-sub {
+    font-size: 0.76rem;
+    font-weight: 500;
     color: var(--text-muted);
     white-space: nowrap;
+  }
+
+  @media (max-width: 1180px) {
+    .brand-sub {
+      display: none;
+    }
   }
 
   .topbar-controls {

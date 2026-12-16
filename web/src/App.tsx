@@ -65,6 +65,7 @@ export const App: React.FC = () => {
   });
 
   const [theme, setTheme] = useState<RenderedTheme>(() => getRenderedTheme());
+  const [showGuide, setShowGuide] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
 
@@ -273,6 +274,8 @@ export const App: React.FC = () => {
         onToggleTheme={() => setTheme(toggleColorScheme())}
         onOpenExport={() => setExportOpen(true)}
         onOpenAbout={() => setAboutOpen(true)}
+        showGuide={showGuide}
+        onShowGuide={() => setShowGuide(true)}
         searchInputRef={searchInputRef}
       />
 
@@ -294,6 +297,32 @@ export const App: React.FC = () => {
             swipeEnabled={swipeEnabled}
             theme={theme}
             onSelectNuclide={(z, n) => handleSelectNuclide(z, n, false)}
+            onClearHighlight={() => setFilters((f) => ({ ...f, highlightAme2026: 'none' }))}
+            showGuide={showGuide}
+            onDismissGuide={() => setShowGuide(false)}
+            onSelectPreset={(preset) => {
+              if (preset === 'ldm_swipe') {
+                setModel('LDM');
+                setSwipeEnabled(true);
+                setFilters((f) => ({ ...f, highlightAme2026: 'none' }));
+                setActiveTab('attention');
+                chartRef.current?.resetView();
+              } else if (preset === 'ame26_blind') {
+                setModel('WS4');
+                setSwipeEnabled(false);
+                setLayer('abs_improvement_26');
+                setFilters((f) => ({ ...f, highlightAme2026: 'blind_125' }));
+                setActiveTab('ame2026');
+                chartRef.current?.fitAme2026();
+              } else {
+                setModel('WS4');
+                setSwipeEnabled(false);
+                setLayer('attn_ratio_comb');
+                setFilters((f) => ({ ...f, highlightAme2026: 'none' }));
+                setActiveTab('attention');
+                handleSelectNuclide(50, 50, true);
+              }
+            }}
           />
 
           <InspectorPanel
@@ -317,6 +346,7 @@ export const App: React.FC = () => {
             isChainDocked={isChainDocked}
             onToggleChainDock={() => setIsChainDocked((d) => !d)}
             onSelectNuclide={handleSelectNuclide}
+            highlightAme2026={filters.highlightAme2026}
             onHighlightSubset={(hl) => setFilters((f) => ({ ...f, highlightAme2026: hl }))}
             attentionSvgRef={attentionSvgRef}
             chainSvgRef={chainSvgRef}

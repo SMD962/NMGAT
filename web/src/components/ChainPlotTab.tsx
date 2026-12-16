@@ -315,12 +315,16 @@ export const ChainPlotTab: React.FC<ChainPlotTabProps> = ({
         </div>
       </div>
 
+      <p className="section-sub" style={{ marginTop: '0.2rem' }}>
+        Solid line = {model}+NMGAT AI · Dashed = bare {model} baseline · Dots = AME2026 exp · Amber rings = 147 new AME2026 nuclei.
+      </p>
+
       <svg
         ref={chainSvgRef}
         viewBox={`0 0 ${svgW} ${svgH}`}
         role="img"
         aria-label={`${chainHeading} ${chainObs} comparison curve`}
-        style={{ width: '100%', height: 'auto', border: '1px solid var(--border-subtle)', borderRadius: '6px', background: 'var(--bg-surface)' }}
+        style={{ width: '100%', height: 'auto', borderBlock: '1px solid var(--border-subtle)', background: 'transparent' }}
       >
         <title>{`${chainHeading} — ${chainObs} (${model})`}</title>
 

@@ -169,6 +169,9 @@ export function resolveExportPalette(
   neg: string;
   warn: string;
   unmeasured: string;
+  hlPrimary: string;
+  hlD2: string;
+  hlHalo: string;
 } {
   const effectiveTheme: RenderedTheme =
     bgMode === 'theme' ? (themeOverride ?? getRenderedTheme()) : 'light';
@@ -188,6 +191,9 @@ export function resolveExportPalette(
       neg: '#e87a86',
       warn: '#f0a45d',
       unmeasured: '#28313c',
+      hlPrimary: '#fbbf24',
+      hlD2: '#34d399',
+      hlHalo: '#0b0f14',
     };
   }
 
@@ -205,6 +211,9 @@ export function resolveExportPalette(
     neg: '#a62639',
     warn: '#9a4a00',
     unmeasured: '#e2e6eb',
+    hlPrimary: '#d97706',
+    hlD2: '#047857',
+    hlHalo: '#ffffff',
   };
 }
 

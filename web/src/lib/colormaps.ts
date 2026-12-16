@@ -73,6 +73,28 @@ export function buildColormapLut(kind: ColormapKind, steps = 256): string[] {
   return out;
 }
 
+function srgbChannelToLinear(c255: number): number {
+  const c = c255 / 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+export function buildColormapRgbLut(kind: ColormapKind, steps = 256): { css: string; textInk: string }[] {
+  const stops = kind === 'rdbu' ? RDBU_STOPS : kind === 'cividis' ? CIVIDIS_STOPS : VIRIDIS_STOPS;
+  const out: { css: string; textInk: string }[] = new Array(steps);
+  for (let i = 0; i < steps; i++) {
+    const [r, g, b] = lerpStops(stops, i / (steps - 1));
+    const relLum =
+      0.2126 * srgbChannelToLinear(r) +
+      0.7152 * srgbChannelToLinear(g) +
+      0.0722 * srgbChannelToLinear(b);
+    out[i] = {
+      css: `rgb(${r}, ${g}, ${b})`,
+      textInk: relLum > 0.179 ? '#111827' : '#ffffff',
+    };
+  }
+  return out;
+}
+
 export function cssLinearGradient(kind: ColormapKind, stops = 11): string {
   const parts: string[] = [];
   for (let i = 0; i < stops; i++) {
