@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var stored = localStorage.getItem('nmgat-color-scheme');
+        if (stored === 'light' || stored === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = stored;
+        }
+      } catch (e) {}
+    </script>
+    <title>NMGAT Explorer | Nuclear Mass Predictions &amp; Graph Attention</title>
+    <meta
+      name="description"
+      content="Interactive companion explorer for the Nuclear Mass Graph Attention Network (NMGAT): 7,775 nuclear mass predictions across WS4, Duflo-Zuker, and LDM, 200-seed GATv2 attention interpretability, and AME2026 blind validation."
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,156 @@
+@layer components {
+  .app-shell {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-block-size: 100dvh;
+    block-size: 100dvh;
+    background: var(--bg-page);
+  }
+
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: safe center;
+    gap: 0.42rem 0.6rem;
+    padding: 0.38rem 0.75rem;
+    background: var(--bg-surface);
+    border-block-end: 1px solid var(--border-subtle);
+    min-block-size: var(--topbar-h);
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    margin-inline-end: 0.35rem;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  .version-pill {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.14rem 0.48rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .topbar-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: safe center;
+    gap: 0.55rem;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: safe center;
+    gap: 0.45rem;
+    margin-inline-start: auto;
+  }
+
+  .workbench-wrap {
+    container: workbench / inline-size;
+    min-block-size: 0;
+    overflow: hidden;
+  }
+
+  .workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1.92fr) minmax(350px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    block-size: 100%;
+    min-block-size: 0;
+  }
+
+  .workbench.has-dock {
+    grid-template-rows: minmax(280px, 1.15fr) minmax(240px, 0.85fr);
+  }
+
+  .chart-pane {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+    background: var(--chart-bg);
+    border-inline-end: 1px solid var(--border-subtle);
+  }
+
+  .inspector-pane {
+    container: inspector / inline-size;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+    background: var(--bg-surface);
+  }
+
+  .workbench.has-dock .inspector-pane {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .chain-dock {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-block-size: 0;
+    min-inline-size: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-surface);
+    border-block-start: 1px solid var(--border-strong);
+    padding: 0.65rem 1rem 0.75rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  @container workbench (inline-size < 960px) {
+    .workbench {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(420px, 56dvh) minmax(420px, auto);
+      block-size: auto;
+      overflow-y: auto;
+    }
+
+    .workbench-wrap {
+      overflow-y: auto;
+    }
+
+    .app-shell {
+      block-size: auto;
+      min-block-size: 100dvh;
+    }
+
+    .chart-pane {
+      border-inline-end: none;
+      border-block-end: 1px solid var(--border-subtle);
+      min-block-size: 420px;
+    }
+
+    .workbench.has-dock {
+      grid-template-rows: minmax(400px, 52dvh) auto auto;
+    }
+
+    .workbench.has-dock .inspector-pane {
+      grid-row: 2;
+      grid-column: 1;
+    }
+
+    .chain-dock {
+      grid-row: 3;
+      grid-column: 1;
+    }
+  }
+}
