@@ -101,6 +101,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
     const [view, setView] = useState<Viewport>({ cx: DEFAULT_N_MID, cy: DEFAULT_Z_MID, cellPx: 4.5 });
     const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
     const [swipeRatio, setSwipeRatio] = useState(0.5);
+    const [touchPanLocked, setTouchPanLocked] = useState(false);
     const hasAutoFit = useRef(false);
 
     const spec = useMemo(() => getLayerSpec(layer), [layer]);
@@ -527,7 +528,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
       ]
     );
 
-    // Pointer panning & click selection
+    // Pointer panning, touch pinch-zoom & click selection
     const dragRef = useRef<{ active: boolean; sx: number; sy: number; cx: number; cy: number; moved: boolean }>({
       active: false,
       sx: 0,
@@ -536,24 +537,100 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
       cy: 0,
       moved: false,
     });
+    const touchPointsRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+    const pinchRef = useRef<{
+      dist: number;
+      midX: number;
+      midY: number;
+      cx: number;
+      cy: number;
+      cellPx: number;
+    } | null>(null);
 
     const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-      if (e.button !== 0) return;
-      e.currentTarget.setPointerCapture(e.pointerId);
-      dragRef.current = {
-        active: true,
-        sx: e.clientX,
-        sy: e.clientY,
-        cx: view.cx,
-        cy: view.cy,
-        moved: false,
-      };
+      if (e.pointerType !== 'touch') {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        dragRef.current = {
+          active: true,
+          sx: e.clientX,
+          sy: e.clientY,
+          cx: view.cx,
+          cy: view.cy,
+          moved: false,
+        };
+        return;
+      }
+
+      touchPointsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchPointsRef.current.size === 2) {
+        const pts = Array.from(touchPointsRef.current.values());
+        const rect = e.currentTarget.getBoundingClientRect();
+        const dist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+        const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+        pinchRef.current = { dist, midX, midY, cx: view.cx, cy: view.cy, cellPx: view.cellPx };
+        dragRef.current.moved = true;
+        return;
+      }
+
+      if (touchPointsRef.current.size === 1) {
+        if (touchPanLocked) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        pinchRef.current = null;
+        dragRef.current = {
+          active: true,
+          sx: e.clientX,
+          sy: e.clientY,
+          cx: view.cx,
+          cy: view.cy,
+          moved: false,
+        };
+      }
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
       const lx = e.clientX - rect.left;
       const ly = e.clientY - rect.top;
+
+      if (e.pointerType === 'touch') {
+        if (!touchPointsRef.current.has(e.pointerId)) return;
+        touchPointsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (touchPointsRef.current.size >= 2 && pinchRef.current) {
+          const pts = Array.from(touchPointsRef.current.values());
+          const dist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+          const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+          const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+          const p = pinchRef.current;
+          const nextCell = Math.max(2.2, Math.min(64, p.cellPx * (dist / p.dist)));
+          const worldN = p.cx + (p.midX - size.w / 2) / p.cellPx;
+          const worldZ = p.cy - (p.midY - size.h / 2) / p.cellPx;
+          dragRef.current.moved = true;
+          setView({
+            cellPx: nextCell,
+            cx: worldN - (midX - size.w / 2) / nextCell,
+            cy: worldZ + (midY - size.h / 2) / nextCell,
+          });
+          return;
+        }
+
+        if (touchPointsRef.current.size === 1 && dragRef.current.active) {
+          const dx = e.clientX - dragRef.current.sx;
+          const dy = e.clientY - dragRef.current.sy;
+          if (Math.hypot(dx, dy) > 8) dragRef.current.moved = true;
+          if (touchPanLocked) {
+            setView((prev) => ({
+              ...prev,
+              cx: dragRef.current.cx - dx / prev.cellPx,
+              cy: dragRef.current.cy + dy / prev.cellPx,
+            }));
+          }
+        }
+        return;
+      }
 
       if (dragRef.current.active) {
         const dx = e.clientX - dragRef.current.sx;
@@ -573,6 +650,24 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
     };
 
     const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (e.pointerType === 'touch') {
+        touchPointsRef.current.delete(e.pointerId);
+        if (touchPointsRef.current.size < 2) {
+          pinchRef.current = null;
+        }
+        if (touchPointsRef.current.size > 0) return;
+        const wasActive = dragRef.current.active;
+        const wasMoved = dragRef.current.moved;
+        dragRef.current.active = false;
+        if (wasActive && !wasMoved) {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const { n, z } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top, view, size.w, size.h);
+          const idx = byKey.get(nuclideKey(z, n));
+          if (idx !== undefined) onSelectNuclide(z, n);
+        }
+        return;
+      }
+
       if (!dragRef.current.active) return;
       const wasMoved = dragRef.current.moved;
       dragRef.current.active = false;
@@ -581,6 +676,16 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
         const { n, z } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top, view, size.w, size.h);
         const idx = byKey.get(nuclideKey(z, n));
         if (idx !== undefined) onSelectNuclide(z, n);
+      }
+    };
+
+    const handlePointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+      touchPointsRef.current.delete(e.pointerId);
+      if (touchPointsRef.current.size < 2) {
+        pinchRef.current = null;
+      }
+      if (e.pointerType !== 'touch' || touchPointsRef.current.size === 0) {
+        dragRef.current.active = false;
       }
     };
 
@@ -692,14 +797,17 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
         <div ref={stageRef} className="canvas-stage">
           <canvas
             ref={canvasRef}
-            className="chart-canvas"
+            className={touchPanLocked ? 'chart-canvas touch-pan-active' : 'chart-canvas'}
             tabIndex={0}
-            aria-label={`Nuclear chart canvas showing ${model} ${swipeEnabled ? 'before and after residuals' : spec.label}. Use mouse drag to pan, wheel to zoom, or arrow keys to pan.`}
+            aria-label={`Nuclear chart canvas showing ${model} ${swipeEnabled ? 'before and after residuals' : spec.label}. Use mouse drag or pinch to pan and zoom, or arrow keys to pan.`}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            onPointerLeave={() => {
-              dragRef.current.active = false;
+            onPointerCancel={handlePointerCancel}
+            onPointerLeave={(e) => {
+              if (e.pointerType !== 'touch') {
+                dragRef.current.active = false;
+              }
               setHoveredIdx(null);
             }}
             onWheel={handleWheel}
@@ -752,6 +860,15 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
                 }
               >
                 Center Selected
+              </button>
+              <button
+                type="button"
+                className="mobile-only-btn"
+                aria-pressed={touchPanLocked}
+                title="Toggle 1-finger chart drag on touchscreens (off lets you scroll the page)"
+                onClick={() => setTouchPanLocked((v) => !v)}
+              >
+                {touchPanLocked ? 'Pan: On' : 'Pan: Off'}
               </button>
             </div>
           </div>
