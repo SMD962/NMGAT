@@ -103,6 +103,14 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
     const [swipeRatio, setSwipeRatio] = useState(0.5);
     const [touchPanLocked, setTouchPanLocked] = useState(false);
     const hasAutoFit = useRef(false);
+    const sizeRef = useRef(size);
+    sizeRef.current = size;
+
+    useEffect(() => {
+      if (swipeEnabled) {
+        setSwipeRatio(0.5);
+      }
+    }, [swipeEnabled]);
 
     const spec = useMemo(() => getLayerSpec(layer), [layer]);
     const activeColormap = useMemo(
@@ -120,13 +128,23 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
     const swipeBareSpec = useMemo(() => getLayerSpec('bare_res_26'), []);
     const activeNormSpec = swipeEnabled ? swipeBareSpec : spec;
 
-    const computeFitView = useCallback((w: number, h: number, n0 = 6, n1 = 186, z0 = 6, z1 = 125): Viewport => {
-      const padW = Math.max(w - 56, 200);
-      const padH = Math.max(h - 42, 160);
-      const cellPx = Math.max(2.6, Math.min(padW / (n1 - n0), padH / (z1 - z0)));
+    const computeFitView = useCallback((w: number, h: number, n0 = 8, n1 = 183, z0 = 8, z1 = 122): Viewport => {
+      const leftPad = Math.max(46, Math.round(w * 0.06));
+      const rightPad = Math.max(24, Math.round(w * 0.04));
+      const topPad = 48;
+      const bottomPad = 28;
+      const availW = Math.max(120, w - leftPad - rightPad);
+      const availH = Math.max(120, h - topPad - bottomPad);
+      const spanN = Math.max(1, n1 - n0 + 1);
+      const spanZ = Math.max(1, z1 - z0 + 1);
+      const cellPx = Math.max(1.2, Math.min(availW / spanN, availH / spanZ));
+      const targetScreenCx = leftPad + availW / 2;
+      const targetScreenCy = topPad + availH / 2;
+      const nMid = (n0 + n1) / 2;
+      const zMid = (z0 + z1) / 2;
       return {
-        cx: (n0 + n1) / 2,
-        cy: (z0 + z1) / 2,
+        cx: nMid - (targetScreenCx - w / 2) / cellPx,
+        cy: zMid + (targetScreenCy - h / 2) / cellPx,
         cellPx,
       };
     }, []);
@@ -605,7 +623,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
           const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
           const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
           const p = pinchRef.current;
-          const nextCell = Math.max(2.2, Math.min(64, p.cellPx * (dist / p.dist)));
+          const nextCell = Math.max(1.2, Math.min(64, p.cellPx * (dist / p.dist)));
           const worldN = p.cx + (p.midX - size.w / 2) / p.cellPx;
           const worldZ = p.cy - (p.midY - size.h / 2) / p.cellPx;
           dragRef.current.moved = true;
@@ -689,23 +707,31 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
       }
     };
 
-    const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-      e.preventDefault();
-      const rect = e.currentTarget.getBoundingClientRect();
-      const lx = e.clientX - rect.left;
-      const ly = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-      setView((prev) => {
-        const nextCell = Math.max(2.2, Math.min(64, prev.cellPx * factor));
-        const worldN = prev.cx + (lx - size.w / 2) / prev.cellPx;
-        const worldZ = prev.cy - (ly - size.h / 2) / prev.cellPx;
-        return {
-          cellPx: nextCell,
-          cx: worldN - (lx - size.w / 2) / nextCell,
-          cy: worldZ + (ly - size.h / 2) / nextCell,
-        };
-      });
-    };
+    // Non-passive wheel zoom anchored to pointer cursor
+    useEffect(() => {
+      const el = canvasRef.current;
+      if (!el) return;
+      const onWheel = (e: WheelEvent) => {
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        const lx = e.clientX - rect.left;
+        const ly = e.clientY - rect.top;
+        const { w: cw, h: ch } = sizeRef.current;
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        setView((prev) => {
+          const nextCell = Math.max(1.2, Math.min(64, prev.cellPx * factor));
+          const worldN = prev.cx + (lx - cw / 2) / prev.cellPx;
+          const worldZ = prev.cy - (ly - ch / 2) / prev.cellPx;
+          return {
+            cellPx: nextCell,
+            cx: worldN - (lx - cw / 2) / nextCell,
+            cy: worldZ + (ly - ch / 2) / nextCell,
+          };
+        });
+      };
+      el.addEventListener('wheel', onWheel, { passive: false });
+      return () => el.removeEventListener('wheel', onWheel);
+    }, []);
 
     // Swipe divider dragging
     const swipeDragRef = useRef(false);
@@ -713,7 +739,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
       if (!swipeDragRef.current || !stageRef.current) return;
       const rect = stageRef.current.getBoundingClientRect();
       const ratio = (e.clientX - rect.left) / rect.width;
-      setSwipeRatio(Math.max(0.05, Math.min(0.95, ratio)));
+      setSwipeRatio(Math.max(0, Math.min(1, ratio)));
     };
 
     const hoveredInfo = useMemo(() => {
@@ -762,6 +788,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
     };
 
     const hlPal = resolveExportPalette('theme', theme);
+    const knobOffsetPx = swipeRatio < 0.03 ? 12 : swipeRatio > 0.97 ? -12 : 0;
 
     return (
       <section className="chart-pane" aria-label="Interactive Nuclide Chart">
@@ -810,7 +837,6 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
               }
               setHoveredIdx(null);
             }}
-            onWheel={handleWheel}
             onDoubleClick={() =>
               setView((prev) => ({ ...prev, cellPx: Math.min(64, prev.cellPx * 1.6) }))
             }
@@ -823,7 +849,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
               else if (e.key === '+' || e.key === '=')
                 setView((v) => ({ ...v, cellPx: Math.min(64, v.cellPx * 1.25) }));
               else if (e.key === '-')
-                setView((v) => ({ ...v, cellPx: Math.max(2.2, v.cellPx / 1.25) }));
+                setView((v) => ({ ...v, cellPx: Math.max(1.2, v.cellPx / 1.25) }));
               else if (e.key === '0') setView(computeFitView(size.w, size.h));
             }}
           />
@@ -840,7 +866,7 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
               <button
                 type="button"
                 aria-label="Zoom out"
-                onClick={() => setView((v) => ({ ...v, cellPx: Math.max(2.2, v.cellPx / 1.35) }))}
+                onClick={() => setView((v) => ({ ...v, cellPx: Math.max(1.2, v.cellPx / 1.35) }))}
               >
                 −
               </button>
@@ -898,9 +924,33 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
           {swipeEnabled && (
             <>
               <div className="swipe-badge" aria-live="polite">
-                <span>Left: Bare {model} Residual</span>
-                <span>|</span>
-                <span>Right: {model}+NMGAT Residual</span>
+                <button
+                  type="button"
+                  className="swipe-badge-btn"
+                  aria-pressed={swipeRatio >= 0.99}
+                  title="Show 100% Bare baseline"
+                  onClick={() => setSwipeRatio(1)}
+                >
+                  Bare {model}
+                </button>
+                <button
+                  type="button"
+                  className="swipe-badge-btn"
+                  aria-pressed={swipeRatio > 0.01 && swipeRatio < 0.99}
+                  title="Split 50/50"
+                  onClick={() => setSwipeRatio(0.5)}
+                >
+                  50/50
+                </button>
+                <button
+                  type="button"
+                  className="swipe-badge-btn"
+                  aria-pressed={swipeRatio <= 0.01}
+                  title="Show 100% NMGAT prediction"
+                  onClick={() => setSwipeRatio(0)}
+                >
+                  {model}+NMGAT
+                </button>
               </div>
               <button
                 type="button"
@@ -908,10 +958,11 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
                 style={{ left: `${swipeRatio * 100}%` }}
                 role="slider"
                 aria-label="Before and after swipe divider"
-                aria-valuemin={5}
-                aria-valuemax={95}
+                aria-valuemin={0}
+                aria-valuemax={100}
                 aria-valuenow={Math.round(swipeRatio * 100)}
                 onPointerDown={(e) => {
+                  e.stopPropagation();
                   swipeDragRef.current = true;
                   e.currentTarget.setPointerCapture(e.pointerId);
                 }}
@@ -919,13 +970,28 @@ export const NuclideChartCanvas = forwardRef<NuclideChartHandle, NuclideChartCan
                 onPointerUp={() => {
                   swipeDragRef.current = false;
                 }}
+                onPointerCancel={() => {
+                  swipeDragRef.current = false;
+                }}
+                onLostPointerCapture={() => {
+                  swipeDragRef.current = false;
+                }}
+                onDoubleClick={() => setSwipeRatio(0.5)}
                 onKeyDown={(e) => {
-                  if (e.key === 'ArrowLeft') setSwipeRatio((r) => Math.max(0.05, r - 0.04));
-                  if (e.key === 'ArrowRight') setSwipeRatio((r) => Math.min(0.95, r + 0.04));
+                  if (e.key === 'ArrowLeft') setSwipeRatio((r) => Math.max(0, r - 0.04));
+                  else if (e.key === 'ArrowRight') setSwipeRatio((r) => Math.min(1, r + 0.04));
+                  else if (e.key === 'Home') setSwipeRatio(0);
+                  else if (e.key === 'End') setSwipeRatio(1);
                 }}
               >
                 <span className="swipe-handle-line" />
-                <span className="swipe-handle-knob" aria-hidden="true">⇄</span>
+                <span
+                  className="swipe-handle-knob"
+                  aria-hidden="true"
+                  style={{ transform: `translate(${knobOffsetPx}px, -50%)` }}
+                >
+                  ⇄
+                </span>
               </button>
             </>
           )}
